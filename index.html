@@ -1,0 +1,1299 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>BlindFlight — Uncertainty-Aware 3D Navigation</title>
+    <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+    <link
+      href="https://fonts.cdnfonts.com/css/konstant-grotesk"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #000000;
+        --surface: rgba(17, 18, 22, 0.72);
+        --surface-solid: #0f1116;
+        --surface-2: rgba(255, 255, 255, 0.05);
+        --border: rgba(255, 255, 255, 0.1);
+        --border-strong: rgba(255, 255, 255, 0.22);
+        --text: #ffffff;
+        --muted: #98a2b3;
+        --accent: #4da3ff;
+        --accent-2: #7c5cff;
+        --good: #4ade80;
+        --danger: #ff5c6c;
+        --radius-lg: 24px;
+        --radius-md: 16px;
+        --radius-pill: 999px;
+        --font-display:
+          "Konstant Grotesk", "Fixel Display", "e-Ukraine Head", system-ui,
+          sans-serif;
+        --font-body:
+          "Fixel Text", "e-Ukraine", ui-sans-serif, system-ui, -apple-system,
+          sans-serif;
+        --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      html {
+        scroll-behavior: smooth;
+        overflow-x: clip;
+        max-width: 100%;
+      }
+      body {
+        font-family: var(--font-body);
+        background: var(--bg);
+        color: var(--text);
+        line-height: 1.55;
+        overflow-x: clip;
+        max-width: 100%;
+        position: relative;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      /* Parallax Ambient Glow Orbs */
+      .ambient {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        z-index: -1;
+        overflow: hidden;
+      }
+      .orb {
+        position: absolute;
+        border-radius: 50%;
+        filter: blur(110px);
+        opacity: 0.42;
+        will-change: transform;
+      }
+      .orb-1 {
+        width: 520px;
+        height: 520px;
+        top: -160px;
+        left: -120px;
+        background: radial-gradient(
+          circle,
+          rgba(77, 163, 255, 0.7),
+          transparent 70%
+        );
+      }
+      .orb-2 {
+        width: 460px;
+        height: 460px;
+        top: 280px;
+        right: -140px;
+        background: radial-gradient(
+          circle,
+          rgba(124, 92, 255, 0.55),
+          transparent 70%
+        );
+      }
+      .orb-3 {
+        width: 380px;
+        height: 380px;
+        bottom: -100px;
+        left: 25%;
+        background: radial-gradient(
+          circle,
+          rgba(77, 163, 255, 0.3),
+          transparent 70%
+        );
+      }
+
+      .container {
+        width: 100%;
+        max-width: 1140px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+
+      /* Glass Nav */
+      nav {
+        position: sticky;
+        top: 0;
+        z-index: 100;
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        background: rgba(5, 7, 12, 0.72);
+        border-bottom: 1px solid var(--border);
+      }
+      .nav-inner {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        height: 68px;
+        gap: 12px;
+      }
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-family: var(--font-display);
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        font-size: 1rem;
+        color: var(--text);
+        text-decoration: none;
+        flex-shrink: 0;
+      }
+      .brand-icon {
+        width: 30px;
+        height: 30px;
+        border-radius: 9px;
+        background: #fff;
+        color: #000;
+        display: grid;
+        place-items: center;
+        box-shadow: 0 0 18px rgba(255, 255, 255, 0.25);
+      }
+      .nav-links {
+        display: flex;
+        gap: 20px;
+        align-items: center;
+      }
+      .nav-links a {
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 0.9rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: color 0.2s;
+        white-space: nowrap;
+      }
+      .nav-links a:hover {
+        color: var(--text);
+      }
+
+      .menu-toggle {
+        display: none;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        color: var(--text);
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+
+      /* Mobile Drawer */
+      .mobile-menu {
+        display: none;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px 20px 18px;
+        border-top: 1px solid var(--border);
+        background: rgba(5, 7, 12, 0.94);
+        backdrop-filter: blur(20px);
+      }
+      .mobile-menu.open {
+        display: flex;
+      }
+      .mobile-menu a {
+        color: var(--text);
+        text-decoration: none;
+        padding: 10px 14px;
+        border-radius: 12px;
+        background: rgba(255, 255, 255, 0.04);
+        font-size: 0.95rem;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      /* Buttons */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        padding: 12px 22px;
+        border-radius: var(--radius-pill);
+        font-weight: 600;
+        font-size: 0.92rem;
+        text-decoration: none;
+        cursor: pointer;
+        border: 1px solid var(--border-strong);
+        transition: all 0.22s ease;
+        white-space: nowrap;
+      }
+      .btn-primary {
+        background: #ffffff;
+        color: #000000;
+        border-color: #ffffff;
+        box-shadow: 0 0 28px rgba(77, 163, 255, 0.3);
+      }
+      .btn-primary:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 0 36px rgba(77, 163, 255, 0.48);
+      }
+      .btn-ghost {
+        background: rgba(255, 255, 255, 0.04);
+        backdrop-filter: blur(12px);
+        color: var(--text);
+      }
+      .btn-ghost:hover {
+        border-color: rgba(255, 255, 255, 0.45);
+        background: rgba(255, 255, 255, 0.09);
+        transform: translateY(-1px);
+      }
+
+      /* Hero */
+      .hero {
+        padding: 64px 0 40px;
+        text-align: center;
+      }
+      .ua-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 16px;
+        border-radius: var(--radius-pill);
+        background: rgba(255, 255, 255, 0.04);
+        backdrop-filter: blur(14px);
+        border: 1px solid var(--border);
+        font-family: var(--font-mono);
+        font-size: 0.75rem;
+        color: #c8d3e3;
+        margin-bottom: 24px;
+        letter-spacing: 0.06em;
+      }
+      h1 {
+        font-family: var(--font-display);
+        font-size: clamp(2.25rem, 6.2vw, 4.9rem);
+        line-height: 1.05;
+        letter-spacing: -0.025em;
+        margin-bottom: 20px;
+        will-change: transform;
+      }
+      h1 span {
+        background: linear-gradient(
+          95deg,
+          #ffffff 0%,
+          #4da3ff 52%,
+          #a28bff 100%
+        );
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        filter: drop-shadow(0 0 28px rgba(77, 163, 255, 0.25));
+      }
+      .subtitle {
+        max-width: 660px;
+        margin: 0 auto 32px;
+        color: var(--muted);
+        font-size: clamp(0.98rem, 2vw, 1.1rem);
+      }
+      .hero-cta {
+        display: flex;
+        gap: 12px;
+        justify-content: center;
+        flex-wrap: wrap;
+        margin-bottom: 44px;
+      }
+
+      /* Stats Strip */
+      .stats-strip {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 14px;
+        margin-bottom: 28px;
+        text-align: left;
+      }
+      .stat-box {
+        background: var(--surface);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        padding: 18px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        transition:
+          border-color 0.25s,
+          transform 0.25s,
+          box-shadow 0.25s;
+      }
+      .stat-box:hover {
+        border-color: rgba(77, 163, 255, 0.45);
+        transform: translateY(-2px);
+        box-shadow:
+          0 12px 32px rgba(0, 0, 0, 0.5),
+          0 0 20px rgba(77, 163, 255, 0.12);
+      }
+      .stat-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        background: rgba(77, 163, 255, 0.12);
+        color: var(--accent);
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
+      .stat-val {
+        font-family: var(--font-display);
+        font-size: 1.35rem;
+        line-height: 1.1;
+      }
+      .stat-lbl {
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+
+      /* Interactive Demo Card */
+      .demo-card {
+        background: linear-gradient(
+          145deg,
+          rgba(20, 26, 40, 0.78),
+          rgba(8, 10, 16, 0.9)
+        );
+        backdrop-filter: blur(22px);
+        -webkit-backdrop-filter: blur(22px);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-lg);
+        padding: 18px;
+        text-align: left;
+        box-shadow:
+          0 28px 80px rgba(0, 0, 0, 0.8),
+          0 0 40px rgba(77, 163, 255, 0.08);
+        will-change: transform;
+      }
+      .demo-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 14px;
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        color: var(--muted);
+      }
+      .demo-controls {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      .toggle-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--muted);
+        border: 1px solid var(--border);
+        padding: 7px 14px;
+        border-radius: var(--radius-pill);
+        cursor: pointer;
+        font-family: inherit;
+        font-size: 0.76rem;
+        transition: all 0.2s;
+      }
+      .toggle-btn.active {
+        background: #ffffff;
+        color: #000000;
+        border-color: #ffffff;
+        font-weight: 600;
+        box-shadow: 0 0 18px rgba(255, 255, 255, 0.28);
+      }
+      .canvas-wrap {
+        position: relative;
+        width: 100%;
+        border-radius: var(--radius-md);
+        overflow: hidden;
+        border: 1px solid var(--border);
+        background: #05070c;
+      }
+      canvas {
+        width: 100%;
+        height: 340px;
+        display: block;
+      }
+      .hud-overlay {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+        background: rgba(5, 7, 12, 0.72);
+        backdrop-filter: blur(10px);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 8px 12px;
+        font-family: var(--font-mono);
+        font-size: 0.72rem;
+        color: #dce6f5;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      /* Sections */
+      section {
+        padding: 64px 0;
+      }
+      .section-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        color: var(--accent);
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        margin-bottom: 10px;
+      }
+      .section-title {
+        font-family: var(--font-display);
+        font-size: clamp(1.7rem, 3.2vw, 2.5rem);
+        margin-bottom: 12px;
+      }
+      .section-desc {
+        color: var(--muted);
+        max-width: 640px;
+        margin-bottom: 32px;
+      }
+
+      /* Cards */
+      .grid-3 {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 16px;
+      }
+      .card {
+        background: var(--surface);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        padding: 26px;
+        transition:
+          border-color 0.25s,
+          transform 0.25s,
+          box-shadow 0.25s;
+      }
+      .card:hover {
+        border-color: rgba(77, 163, 255, 0.45);
+        transform: translateY(-3px);
+        box-shadow:
+          0 18px 40px rgba(0, 0, 0, 0.55),
+          0 0 24px rgba(77, 163, 255, 0.08);
+      }
+      .card-icon {
+        width: 46px;
+        height: 46px;
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid var(--border);
+        display: grid;
+        place-items: center;
+        color: #fff;
+        margin-bottom: 18px;
+      }
+      .card h3 {
+        font-family: var(--font-display);
+        font-size: 1.15rem;
+        margin-bottom: 8px;
+      }
+      .card p {
+        color: var(--muted);
+        font-size: 0.94rem;
+      }
+      code {
+        font-family: var(--font-mono);
+        font-size: 0.84em;
+        color: #d6e4ff;
+        background: rgba(255, 255, 255, 0.08);
+        padding: 2px 6px;
+        border-radius: 6px;
+      }
+
+      /* Table */
+      .table-wrap {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--surface);
+        backdrop-filter: blur(18px);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 580px;
+        font-size: 0.92rem;
+      }
+      th,
+      td {
+        padding: 15px 18px;
+        text-align: left;
+        border-bottom: 1px solid var(--border);
+        white-space: nowrap;
+      }
+      th {
+        color: var(--muted);
+        font-weight: 600;
+        font-size: 0.76rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+      tr:last-child td {
+        border-bottom: none;
+      }
+      tr.highlight {
+        background: rgba(77, 163, 255, 0.12);
+      }
+      .good {
+        color: var(--good);
+        font-weight: 600;
+      }
+      .bad {
+        color: var(--danger);
+        font-weight: 600;
+      }
+
+      /* Footer */
+      footer {
+        border-top: 1px solid var(--border);
+        padding: 36px 0 44px;
+        color: var(--muted);
+        font-size: 0.88rem;
+        background: rgba(0, 0, 0, 0.5);
+        backdrop-filter: blur(12px);
+      }
+      .footer-inner {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 14px;
+      }
+      .footer-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        color: #fff;
+        font-family: var(--font-display);
+      }
+      footer a {
+        color: #fff;
+        text-decoration: none;
+      }
+      footer a:hover {
+        color: var(--accent);
+      }
+
+      /* Responsive Breakpoints */
+      @media (max-width: 960px) {
+        .stats-strip {
+          grid-template-columns: repeat(2, 1fr);
+        }
+        .grid-3 {
+          grid-template-columns: repeat(2, 1fr);
+        }
+      }
+      @media (max-width: 768px) {
+        .nav-links {
+          display: none;
+        }
+        .menu-toggle {
+          display: inline-flex;
+        }
+        .hero {
+          padding: 44px 0 28px;
+        }
+        canvas {
+          height: 260px;
+        }
+        .grid-3 {
+          grid-template-columns: 1fr;
+        }
+        .demo-card {
+          padding: 14px;
+        }
+        section {
+          padding: 48px 0;
+        }
+        .hud-overlay {
+          top: 8px;
+          right: 8px;
+          padding: 6px 9px;
+          font-size: 0.66rem;
+        }
+      }
+      @media (max-width: 480px) {
+        .stats-strip {
+          grid-template-columns: 1fr;
+        }
+        .hero-cta .btn {
+          width: 100%;
+        }
+        .demo-controls {
+          width: 100%;
+        }
+        .toggle-btn {
+          flex: 1;
+          justify-content: center;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="ambient" aria-hidden="true">
+      <div class="orb orb-1" data-speed="0.18"></div>
+      <div class="orb orb-2" data-speed="-0.14"></div>
+      <div class="orb orb-3" data-speed="0.1"></div>
+    </div>
+
+    <nav>
+      <div class="container nav-inner">
+        <a class="brand" href="#">
+          <span class="brand-icon" aria-label="Ukrainian Tryzub">
+            <svg width="16" height="19" viewBox="0 0 24 28" fill="currentColor">
+              <path
+                d="M12 1c-1.1 3.4-1.4 6.5-1.1 9.5-.8-.2-1.6-.6-2.3-1.2C7.4 8.2 6.8 6.5 6.8 4.4c0-.9.1-1.7.3-2.4-2.1 1.4-3.1 4.1-3.1 7.6 0 4.5 1.8 8.3 5.2 10.6-.4 1.2-1.1 2.2-2.2 3.1L8.6 25c1.5-1.1 2.6-2.6 3.4-4.4.8 1.8 1.9 3.3 3.4 4.4l1.6-1.7c-1.1-.9-1.8-1.9-2.2-3.1 3.4-2.3 5.2-6.1 5.2-10.6 0-3.5-1-6.2-3.1-7.6.2.7.3 1.5.3 2.4 0 2.1-.6 3.8-1.8 4.9-.7.6-1.5 1-2.3 1.2.3-3 0-6.1-1.1-9.5z"
+              />
+            </svg>
+          </span>
+          BLINDFLIGHT
+        </a>
+
+        <div class="nav-links">
+          <a href="#philosophy">Philosophy</a>
+          <a href="#benchmarks">Benchmarks</a>
+          <a href="#stack">Stack</a>
+          <a
+            class="btn btn-ghost"
+            style="padding: 8px 16px"
+            href="https://github.com/ArsenTolkov1305/BlindFlight"
+            target="_blank"
+            >GitHub</a
+          >
+        </div>
+
+        <button class="menu-toggle" id="menuBtn" aria-label="Toggle menu">
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="mobile-menu" id="mobileMenu">
+        <a href="#philosophy">Philosophy</a>
+        <a href="#benchmarks">Benchmarks</a>
+        <a href="#stack">Hardware &amp; Stack</a>
+        <a href="https://github.com/ArsenTolkov1305/BlindFlight" target="_blank"
+          >GitHub Repository →</a
+        >
+      </div>
+    </nav>
+
+    <header class="hero">
+      <div class="container">
+        <div class="ua-pill">
+          <svg width="12" height="14" viewBox="0 0 24 28" fill="#4da3ff">
+            <path
+              d="M12 1c-1.1 3.4-1.4 6.5-1.1 9.5-.8-.2-1.6-.6-2.3-1.2C7.4 8.2 6.8 6.5 6.8 4.4c0-.9.1-1.7.3-2.4-2.1 1.4-3.1 4.1-3.1 7.6 0 4.5 1.8 8.3 5.2 10.6-.4 1.2-1.1 2.2-2.2 3.1L8.6 25c1.5-1.1 2.6-2.6 3.4-4.4.8 1.8 1.9 3.3 3.4 4.4l1.6-1.7c-1.1-.9-1.8-1.9-2.2-3.1 3.4-2.3 5.2-6.1 5.2-10.6 0-3.5-1-6.2-3.1-7.6.2.7.3 1.5.3 2.4 0 2.1-.6 3.8-1.8 4.9-.7.6-1.5 1-2.3 1.2.3-3 0-6.1-1.1-9.5z"
+            />
+          </svg>
+          UKRAINE · R&amp;D · ARDUPLANE 4.5.7
+        </div>
+
+        <h1 id="heroTitle">
+          Sight is optional.<br /><span>Drift is bounded.</span>
+        </h1>
+        <p class="subtitle">
+          Lightweight 3D trajectory planning and GNSS-denied navigation stack
+          for fixed-wing UAVs: landmark-to-landmark routing, explicit error
+          bounding, and edge execution on 2 GB RAM.
+        </p>
+
+        <div class="hero-cta">
+          <a
+            class="btn btn-primary"
+            href="https://github.com/ArsenTolkov1305/BlindFlight"
+            target="_blank"
+            >Explore Repository →</a
+          >
+          <a class="btn btn-ghost" href="#benchmarks">View Benchmarks</a>
+        </div>
+
+        <div class="stats-strip">
+          <div class="stat-box">
+            <div class="stat-icon">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                <polyline points="22 4 12 14.01 9 11.01" />
+              </svg>
+            </div>
+            <div>
+              <div class="stat-val">100%</div>
+              <div class="stat-lbl">Path feasibility</div>
+            </div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-icon">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+            </div>
+            <div>
+              <div class="stat-val">3.0%</div>
+              <div class="stat-lbl">Crash rate (vs 65%)</div>
+            </div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-icon">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+                <polyline points="17 6 23 6 23 12" />
+              </svg>
+            </div>
+            <div>
+              <div class="stat-val">+4–6%</div>
+              <div class="stat-lbl">Path overhead</div>
+            </div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-icon">
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <rect x="4" y="4" width="16" height="16" rx="2" />
+                <rect x="9" y="9" width="6" height="6" />
+              </svg>
+            </div>
+            <div>
+              <div class="stat-val">2 GB</div>
+              <div class="stat-lbl">Radxa Zero 3W target</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="demo-card" id="demoCard">
+          <div class="demo-header">
+            <span>LIVE SIM // UNCERTAINTY TUBE &amp; LANDMARK RESET</span>
+            <div class="demo-controls">
+              <button class="toggle-btn active" id="btn-ua">
+                UA-A* (Landmark Reset)
+              </button>
+              <button class="toggle-btn" id="btn-std">
+                Standard A* (Blind)
+              </button>
+            </div>
+          </div>
+          <div class="canvas-wrap">
+            <canvas id="simCanvas"></canvas>
+            <div class="hud-overlay" id="hud">
+              <span id="hudMode">MODE: UA-A*</span>
+              <span id="hudRadius">r_err: 6.0 m</span>
+              <span id="hudState" style="color: #4ade80">STATUS: BOUNDED</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <section id="philosophy">
+      <div class="container">
+        <div class="section-head">Core Design</div>
+        <h2 class="section-title">Navigation Philosophy</h2>
+        <p class="section-desc">
+          Over long distances without GNSS, zero-drift sensors are a myth.
+          BlindFlight manages bounded uncertainty between verifiable visual
+          fixes.
+        </p>
+        <div class="grid-3">
+          <div class="card">
+            <div class="card-icon">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                <circle cx="12" cy="10" r="3" />
+              </svg>
+            </div>
+            <h3>Landmark-to-Landmark</h3>
+            <p>
+              <code>ua3d.py</code> bends trajectories through recognizable
+              ground landmarks within +30% length, keeping the drift radius
+              inside camera capture range.
+            </p>
+          </div>
+          <div class="card">
+            <div class="card-icon">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+            </div>
+            <h3>Lightweight VO → Fallback</h3>
+            <p>
+              Optical flow runs on <code>320×240 grayscale</code> between fixes.
+              Over water, fog, or dusk, it seamlessly falls back to compass,
+              Pitot, and frozen wind.
+            </p>
+          </div>
+          <div class="card">
+            <div class="card-icon">
+              <svg
+                width="22"
+                height="22"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
+            </div>
+            <h3>Honest EKF3 Integration</h3>
+            <p>
+              <code>Matek H743-Wing V3</code> owns the flight state. The
+              companion sends <code>ODOMETRY</code> with explicit covariance and
+              <code>reset_counter</code> increments.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="benchmarks">
+      <div class="container">
+        <div class="section-head">Evaluation</div>
+        <h2 class="section-title">Monte Carlo Benchmarks</h2>
+        <p class="section-desc">
+          100 randomized 2D maps (<code>200×200</code> grids), dense obstacle
+          clusters, and intermittent GNSS coverage:
+        </p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Planner</th>
+                <th>Planned</th>
+                <th>Crash (α=0.02)</th>
+                <th>Crash (α=0.04)</th>
+                <th>Crash (α=0.08)</th>
+                <th>Overhead</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Standard A* (r=0)</td>
+                <td>100%</td>
+                <td class="bad">64.0%</td>
+                <td class="bad">65.0%</td>
+                <td class="bad">68.0%</td>
+                <td>1.00×</td>
+              </tr>
+              <tr>
+                <td>Static Inflation (r=4)</td>
+                <td>100%</td>
+                <td>4.0%</td>
+                <td>5.0%</td>
+                <td>12.0%</td>
+                <td>1.03×</td>
+              </tr>
+              <tr>
+                <td>Static Inflation (r=8)</td>
+                <td>96%</td>
+                <td>2.0%</td>
+                <td>2.0%</td>
+                <td>3.0%</td>
+                <td>1.11×</td>
+              </tr>
+              <tr class="highlight">
+                <td><strong>UA-A* (BlindFlight)</strong></td>
+                <td class="good">100%</td>
+                <td class="good">3.0%</td>
+                <td class="good">3.0%</td>
+                <td class="good">5.0%</td>
+                <td><strong>1.04–1.06×</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="stack">
+      <div class="container">
+        <div class="section-head">Architecture</div>
+        <h2 class="section-title">Hardware &amp; Software Stack</h2>
+        <div class="grid-3">
+          <div class="card">
+            <h3>Flight Controller</h3>
+            <p>
+              Matek H743-Wing V3 · ArduPlane 4.5.7 · HGLRC M100-5883 · Matek
+              ASPD-4525 (I2C Pitot)
+            </p>
+          </div>
+          <div class="card">
+            <h3>Companion Computer</h3>
+            <p>
+              Radxa Zero 3W (2 GB RAM, Debian CLI) · Caddx Ratel Pro (CVBS via
+              USB UVC capture)
+            </p>
+          </div>
+          <div class="card">
+            <h3>Core Stack</h3>
+            <p>
+              Python 3.10+ · NumPy · OpenCV Headless · pymavlink · pytest / ruff
+              / mypy
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <svg width="15" height="18" viewBox="0 0 24 28" fill="#4da3ff">
+            <path
+              d="M12 1c-1.1 3.4-1.4 6.5-1.1 9.5-.8-.2-1.6-.6-2.3-1.2C7.4 8.2 6.8 6.5 6.8 4.4c0-.9.1-1.7.3-2.4-2.1 1.4-3.1 4.1-3.1 7.6 0 4.5 1.8 8.3 5.2 10.6-.4 1.2-1.1 2.2-2.2 3.1L8.6 25c1.5-1.1 2.6-2.6 3.4-4.4.8 1.8 1.9 3.3 3.4 4.4l1.6-1.7c-1.1-.9-1.8-1.9-2.2-3.1 3.4-2.3 5.2-6.1 5.2-10.6 0-3.5-1-6.2-3.1-7.6.2.7.3 1.5.3 2.4 0 2.1-.6 3.8-1.8 4.9-.7.6-1.5 1-2.3 1.2.3-3 0-6.1-1.1-9.5z"
+            />
+          </svg>
+          BLINDFLIGHT · UA-HYBRID
+        </div>
+        <div>
+          MIT License · Built in Ukraine by
+          <a href="https://github.com/ArsenTolkov1305" target="_blank"
+            >Arsen Tolkov</a
+          >
+        </div>
+      </div>
+    </footer>
+    <script>
+      "use strict";
+
+      // Mobile menu
+      const menuBtn = document.getElementById("menuBtn");
+      const mobileMenu = document.getElementById("mobileMenu");
+      if (menuBtn && mobileMenu) {
+        menuBtn.addEventListener("click", () => {
+          mobileMenu.classList.toggle("open");
+        });
+        mobileMenu.querySelectorAll("a").forEach((link) => {
+          link.addEventListener("click", () => {
+            mobileMenu.classList.remove("open");
+          });
+        });
+      }
+
+      // Subtle scroll parallax
+      const orbs = document.querySelectorAll(".orb");
+      const heroTitle = document.getElementById("heroTitle");
+      let ticking = false;
+
+      window.addEventListener(
+        "scroll",
+        () => {
+          if (ticking) {
+            return;
+          }
+          ticking = true;
+          window.requestAnimationFrame(() => {
+            const y = window.scrollY || 0;
+            orbs.forEach((orb) => {
+              const speed = Number.parseFloat(orb.dataset.speed || "0.1");
+              orb.style.transform = `translate3d(0, ${y * speed}px, 0)`;
+            });
+            if (heroTitle && y < 700) {
+              heroTitle.style.transform = `translate3d(0, ${y * 0.06}px, 0)`;
+            }
+            ticking = false;
+          });
+        },
+        { passive: true },
+      );
+
+      // Enhanced canvas simulation
+      const canvas = document.getElementById("simCanvas");
+      const ctx = canvas ? canvas.getContext("2d") : null;
+      const btnUA = document.getElementById("btn-ua");
+      const btnStd = document.getElementById("btn-std");
+      const hudMode = document.getElementById("hudMode");
+      const hudRadius = document.getElementById("hudRadius");
+      const hudState = document.getElementById("hudState");
+
+      if (canvas && ctx) {
+        let mode = "ua";
+        let t = 0;
+
+        if (btnUA && btnStd) {
+          btnUA.addEventListener("click", () => {
+            mode = "ua";
+            btnUA.classList.add("active");
+            btnStd.classList.remove("active");
+          });
+          btnStd.addEventListener("click", () => {
+            mode = "std";
+            btnStd.classList.add("active");
+            btnUA.classList.remove("active");
+          });
+        }
+
+        const resize = () => {
+          const dpr = Math.min(window.devicePixelRatio || 1, 2);
+          const w = Math.max(1, canvas.clientWidth);
+          const h = Math.max(1, canvas.clientHeight);
+          canvas.width = Math.round(w * dpr);
+          canvas.height = Math.round(h * dpr);
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        };
+
+        window.addEventListener("resize", resize);
+        resize();
+
+        const samplePolyline = (pts, u) => {
+          const clampedU = Math.max(0, Math.min(1, u));
+          const scaled = clampedU * (pts.length - 1);
+          const idx = Math.min(Math.floor(scaled), pts.length - 2);
+          const local = scaled - idx;
+          const p0 = pts[idx];
+          const p1 = pts[idx + 1];
+          return {
+            x: p0.x + (p1.x - p0.x) * local,
+            y: p0.y + (p1.y - p0.y) * local,
+            angle: Math.atan2(p1.y - p0.y, p1.x - p0.x),
+          };
+        };
+
+        const drawUAV = (x, y, angle, color) => {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(angle);
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 14;
+          ctx.fillStyle = "#ffffff";
+          ctx.beginPath();
+          ctx.moveTo(11, 0);
+          ctx.lineTo(-4, -9);
+          ctx.lineTo(-2, -2);
+          ctx.lineTo(-9, -4);
+          ctx.lineTo(-9, 4);
+          ctx.lineTo(-2, 2);
+          ctx.lineTo(-4, 9);
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        };
+
+        const draw = () => {
+          const w = canvas.clientWidth;
+          const h = canvas.clientHeight;
+          if (w <= 0 || h <= 0) {
+            window.requestAnimationFrame(draw);
+            return;
+          }
+
+          ctx.clearRect(0, 0, w, h);
+
+          // Background grid
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.045)";
+          ctx.lineWidth = 1;
+          const step = w < 500 ? 32 : 44;
+          for (let x = 0; x < w; x += step) {
+            ctx.beginPath();
+            ctx.moveTo(x, 0);
+            ctx.lineTo(x, h);
+            ctx.stroke();
+          }
+          for (let y = 0; y < h; y += step) {
+            ctx.beginPath();
+            ctx.moveTo(0, y);
+            ctx.lineTo(w, y);
+            ctx.stroke();
+          }
+
+          const pad = w < 500 ? 34 : 64;
+          const start = { x: pad, y: h * 0.72 };
+          const goal = { x: w - pad, y: h * 0.27 };
+          const lm1 = { x: w * 0.34, y: h * 0.61 };
+          const lm2 = { x: w * 0.68, y: h * 0.36 };
+
+          // Obstacles
+          const obstacles = [
+            { x: w * 0.5, y: h * 0.5, r: Math.min(38, w * 0.075) },
+            { x: w * 0.24, y: h * 0.32, r: Math.min(26, w * 0.055) },
+          ];
+          obstacles.forEach((o) => {
+            const g = ctx.createRadialGradient(o.x, o.y, 4, o.x, o.y, o.r);
+            g.addColorStop(0, "rgba(255, 92, 108, 0.32)");
+            g.addColorStop(1, "rgba(255, 92, 108, 0.04)");
+            ctx.fillStyle = g;
+            ctx.strokeStyle = "rgba(255, 92, 108, 0.55)";
+            ctx.lineWidth = 1.2;
+            ctx.beginPath();
+            ctx.arc(o.x, o.y, o.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          });
+
+          const pts = mode === "ua" ? [start, lm1, lm2, goal] : [start, goal];
+          const progress = t % 1;
+          const accentColor = mode === "ua" ? "#4da3ff" : "#ff5c6c";
+
+          // Uncertainty envelope
+          const segs = 100;
+          for (let i = 0; i <= segs; i += 1) {
+            const u = i / segs;
+            const p = samplePolyline(pts, u);
+            const r =
+              mode === "ua"
+                ? 6 + ((u * (pts.length - 1)) % 1) * Math.min(28, h * 0.1)
+                : 6 + u * Math.min(68, h * 0.22);
+            ctx.fillStyle =
+              mode === "ua"
+                ? "rgba(77, 163, 255, 0.045)"
+                : "rgba(255, 92, 108, 0.045)";
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Route line
+          ctx.save();
+          ctx.shadowColor = accentColor;
+          ctx.shadowBlur = 12;
+          ctx.strokeStyle = accentColor;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(pts[0].x, pts[0].y);
+          for (let i = 1; i < pts.length; i += 1) {
+            ctx.lineTo(pts[i].x, pts[i].y);
+          }
+          ctx.stroke();
+          ctx.restore();
+
+          // Landmarks
+          if (mode === "ua") {
+            [lm1, lm2].forEach((lm, idx) => {
+              const pulse = (t * 1.4 + idx * 0.5) % 1;
+              ctx.strokeStyle = `rgba(77, 163, 255, ${1 - pulse})`;
+              ctx.lineWidth = 1.5;
+              ctx.beginPath();
+              ctx.arc(lm.x, lm.y, 6 + pulse * 26, 0, Math.PI * 2);
+              ctx.stroke();
+
+              ctx.fillStyle = "#4da3ff";
+              ctx.beginPath();
+              ctx.arc(lm.x, lm.y, 5.5, 0, Math.PI * 2);
+              ctx.fill();
+            });
+          }
+
+          // Current UAV
+          const cur = samplePolyline(pts, progress);
+          const curR =
+            mode === "ua"
+              ? 6 + ((progress * (pts.length - 1)) % 1) * Math.min(28, h * 0.1)
+              : 6 + progress * Math.min(68, h * 0.22);
+
+          ctx.strokeStyle =
+            mode === "ua"
+              ? "rgba(77, 163, 255, 0.7)"
+              : "rgba(255, 92, 108, 0.75)";
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.arc(cur.x, cur.y, curR, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          drawUAV(cur.x, cur.y, cur.angle, accentColor);
+
+          // Labels
+          ctx.fillStyle = "#a8b4c7";
+          ctx.font = "11px ui-monospace, monospace";
+          ctx.fillText("START", start.x - 16, start.y + 22);
+          ctx.fillText("GOAL", goal.x - 16, goal.y - 14);
+          if (mode === "ua") {
+            ctx.fillText("FIX 1", lm1.x - 16, lm1.y + 24);
+            ctx.fillText("FIX 2", lm2.x - 16, lm2.y - 18);
+          }
+
+          // HUD
+          if (hudMode) {
+            hudMode.textContent = `MODE: ${mode === "ua" ? "UA-A*" : "STANDARD A*"}`;
+          }
+          if (hudRadius) {
+            hudRadius.textContent = `r_err: ${(curR * 2.2).toFixed(1)} m`;
+          }
+          if (hudState) {
+            if (mode === "ua") {
+              hudState.textContent = "STATUS: BOUNDED";
+              hudState.style.color = "#4ade80";
+            } else {
+              hudState.textContent =
+                curR > 32 ? "STATUS: DRIFT RISK" : "STATUS: GROWING";
+              hudState.style.color = curR > 32 ? "#ff5c6c" : "#fbbf24";
+            }
+          }
+
+          t += 0.0024;
+          window.requestAnimationFrame(draw);
+        };
+
+        draw();
+      }
+    </script>
+  </body>
+</html>
